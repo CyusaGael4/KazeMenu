@@ -154,9 +154,9 @@ export default function GuestRestaurant() {
   }
 
   return (
-    <RouteMotionSurface as="main" className="min-h-screen bg-soft pb-8">
+    <RouteMotionSurface as="main" className="guest-menu-page min-h-screen bg-soft pb-8">
       {restaurant.coverImage && (
-        <div className="h-40 bg-cover bg-center sm:h-52" style={{ backgroundImage: `url("${restaurant.coverImage}")` }} />
+        <div className="guest-cover h-40 bg-cover bg-center sm:h-52" style={{ backgroundImage: `url("${restaurant.coverImage}")` }} />
       )}
       <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 lg:px-8">
         <header className="mb-7 flex flex-wrap items-center gap-4">
