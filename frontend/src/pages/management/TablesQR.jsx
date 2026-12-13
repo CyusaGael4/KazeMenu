@@ -14,6 +14,7 @@ export default function TablesQR() {
     title: 'Tables & QR codes',
     description: 'Create tables and print or share each table’s QR code from your KazeMenu restaurant portal.',
     noIndex: true,
+    invertTitleForBrand: false,
   });
   const [tables, setTables] = useState([]);
   const [restaurant, setRestaurant] = useState(null);

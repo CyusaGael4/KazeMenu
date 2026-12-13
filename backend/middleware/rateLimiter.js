@@ -1,48 +1,53 @@
 const rateLimit = require('express-rate-limit');
 
+const windowMs = Number(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000;
+
+const limiter = (max, message) => rateLimit({
+  windowMs,
+  max,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message },
+});
+
 /**
  * General API rate limiter - 300 requests per 15 minutes per IP
  */
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, message: 'Too many requests, please try again later' },
-});
+const apiLimiter = limiter(
+  Number(process.env.RATE_LIMIT_MAX) || 300,
+  'Too many requests, please try again later'
+);
 
 /**
  * Strict rate limiter for authentication endpoints - 10 requests per 15 minutes per IP
  */
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, message: 'Too many authentication attempts, please try again later' },
-});
+const authLimiter = limiter(
+  Number(process.env.AUTH_RATE_LIMIT_MAX) || 10,
+  'Too many authentication attempts, please try again later'
+);
+
+/**
+ * Public read rate limiter - browsing a menu needs many reads per guest.
+ */
+const publicReadLimiter = limiter(
+  Number(process.env.PUBLIC_READ_RATE_LIMIT_MAX) || 240,
+  'Too many requests, please try again later'
+);
 
 /**
  * Public order creation rate limiter - 30 requests per 15 minutes per IP
  */
-const publicOrderLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 30,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, message: 'Too many orders placed, please try again later' },
-});
+const publicOrderLimiter = limiter(
+  Number(process.env.PUBLIC_ORDER_RATE_LIMIT_MAX) || 30,
+  'Too many orders placed, please try again later'
+);
 
 /**
  * Upload rate limiter - 20 requests per 15 minutes per IP
  */
-const uploadLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, message: 'Too many upload attempts, please try again later' },
-});
+const uploadLimiter = limiter(
+  Number(process.env.UPLOAD_RATE_LIMIT_MAX) || 20,
+  'Too many upload attempts, please try again later'
+);
 
-module.exports = { apiLimiter, authLimiter, publicOrderLimiter, uploadLimiter };
-  
+module.exports = { apiLimiter, authLimiter, publicReadLimiter, publicOrderLimiter, uploadLimiter };

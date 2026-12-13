@@ -1,8 +1,10 @@
 const Order = require('../models/Order');
 const { sendSuccess } = require('../utils/response');
-const { ApiError } = require('../utils/ApiError');
+const ApiError = require('../utils/ApiError');
+const { escapeRegex } = require('../utils/escapeRegex');
 
 const statusOrder = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'SERVED', 'CANCELLED'];
+const OBJECT_ID = /^[a-f\d]{24}$/i;
 
 const isValidStatusTransition = (from, to) => {
   if (from === 'PLACED' && to === 'ACCEPTED') return true;
@@ -28,12 +30,15 @@ const getOrders = async (req, res, next) => {
       }
       filter.status = status;
     }
-    if (search) {
+    if (typeof search === 'string' && search.trim()) {
+      const term = escapeRegex(search.trim().slice(0, 100));
       filter.$or = [
-        { orderReference: { $regex: search, $options: 'i' } },
-        { 'items.itemName': { $regex: search, $options: 'i' } },
-        { tableId: { $regex: search, $options: 'i' } },
+        { orderReference: { $regex: term, $options: 'i' } },
+        { 'items.itemName': { $regex: term, $options: 'i' } },
       ];
+      // Only treat the term as a table id when it is a real ObjectId, otherwise
+      // MongoDB rejects the regex against an ObjectId field.
+      if (OBJECT_ID.test(search.trim())) filter.$or.push({ tableId: search.trim() });
     }
     const [orders, total] = await Promise.all([
       Order.find(filter)
@@ -79,6 +84,9 @@ const updateOrderStatus = async (req, res, next) => {
     if (!statusOrder.includes(status)) {
       return next(new ApiError(400, 'Invalid status'));
     }
+    if (note !== undefined && (typeof note !== 'string' || note.length > 500)) {
+      return next(new ApiError(400, 'Note must be 500 characters or fewer'));
+    }
     const order = await Order.findOne({
       _id: orderId,
       restaurantId: req.restaurantId,
@@ -111,6 +119,9 @@ const cancelOrder = async (req, res, next) => {
   try {
     const { orderId } = req.params;
     const { reason } = req.body;
+    if (reason !== undefined && (typeof reason !== 'string' || reason.length > 500)) {
+      return next(new ApiError(400, 'Reason must be 500 characters or fewer'));
+    }
     const order = await Order.findOne({
       _id: orderId,
       restaurantId: req.restaurantId,

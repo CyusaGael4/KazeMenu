@@ -24,6 +24,7 @@ export default function RestaurantProfile() {
     title: 'Restaurant profile',
     description: 'Update the restaurant details guests see on your KazeMenu menu.',
     noIndex: true,
+    invertTitleForBrand: false,
   });
   const [form, setForm] = useState(emptyProfile);
   const [loading, setLoading] = useState(false);

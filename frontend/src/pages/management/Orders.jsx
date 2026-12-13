@@ -2,18 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../hooks/useToast';
-import api from '../../services/api';
+import api, { API_BASE } from '../../services/api';
 import Button from '../../components/ui/Button';
 import Dialog from '../../components/ui/Dialog';
 import { Skeleton } from '../../components/ui/Skeleton';
 import usePageMeta from '../../hooks/usePageMeta';
-
-const socketUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-
-export const socket = io(socketUrl, {
-  autoConnect: true,
-  transports: ['websocket', 'polling'],
-});
 
 const nextStatus = {
   PLACED: 'ACCEPTED',
@@ -51,6 +44,7 @@ export default function Orders() {
     title: 'Orders',
     description: 'The live KazeMenu order queue for your restaurant: accept, prepare and serve dine-in orders.',
     noIndex: true,
+    invertTitleForBrand: false,
   });
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -102,7 +96,10 @@ export default function Orders() {
 
   useEffect(() => {
     if (!restaurantId) return undefined;
-    socket.auth = { restaurantId };
+    const socket = io(API_BASE, {
+      withCredentials: true,
+      query: { restaurantId },
+    });
 
     socket.on('connect', () => setSocketConnected(true));
     socket.on('disconnect', () => setSocketConnected(false));
@@ -178,8 +175,6 @@ export default function Orders() {
   if (!restaurantId) {
     return <p role="alert" className="pt-error">No restaurant is associated with this account.</p>;
   }
-
-  const activeCount = orders.length;
 
   return (
     <section className="pt-section">

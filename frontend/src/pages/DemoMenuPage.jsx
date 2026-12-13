@@ -30,6 +30,7 @@ export default function DemoMenuPage() {
   usePageMeta({
     title: 'Demo menu',
     description: 'Explore a live KazeMenu demo menu and place a demo dine-in order from table 04. No account or app needed.',
+    invertTitleForBrand: true,
   });
   const [category, setCategory] = useState('Popular');
   const [search, setSearch] = useState('');
@@ -43,10 +44,10 @@ export default function DemoMenuPage() {
   const [status, setStatus] = useState('');
 
   const term = search.trim().toLowerCase();
-  const matchesSearch = (item) => !term || `${item.name} ${item.description} ${item.category}`.toLowerCase().includes(term);
 
   const sections = useMemo(() => {
-    const pool = menu.filter(matchesSearch);
+    const pool = menu.filter((item) => !term
+      || `${item.name} ${item.description} ${item.category}`.toLowerCase().includes(term));
     if (term) return [{ title: 'Search results', items: pool }];
     if (category === 'Popular') return [{ title: 'Popular right now', items: pool.filter((item) => item.popular) }];
     return [{ title: category, items: pool.filter((item) => item.category === category) }];
@@ -300,7 +301,8 @@ export default function DemoMenuPage() {
         >
           <div className="dm-placed">
             <span className="dm-placed-icon" aria-hidden="true"><Check size={32} /></span>
-            <p><strong>Demo order {placedOrder.reference}</strong> is confirmed for table 04.</p>             <p>The kitchen would now see these dishes on the pass. Nothing was sent anywhere. This is a demo menu.</p>
+            <p><strong>Demo order {placedOrder.reference}</strong> is confirmed for table 04.</p>
+            <p>The kitchen would now see these dishes on the pass. Nothing was sent anywhere. This is a demo menu.</p>
             <ul>
               {placedOrder.items.map(({ item, quantity }) => (
                 <li key={item.id}><span>{quantity} × {item.name}</span><span>{money(item.price * quantity)}</span></li>

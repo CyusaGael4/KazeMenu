@@ -13,6 +13,7 @@ export default function MenuManagement() {
     title: 'Menu management',
     description: 'Add categories and dishes, upload photos and control availability in your KazeMenu restaurant menu.',
     noIndex: true,
+    invertTitleForBrand: false,
   });
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);

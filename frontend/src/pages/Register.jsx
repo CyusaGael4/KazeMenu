@@ -13,6 +13,7 @@ const Register = () => {
   usePageMeta({
     title: 'Create your restaurant account',
     description: 'Set up a KazeMenu restaurant account to publish a digital menu, create table QR codes and manage dine-in orders.',
+    invertTitleForBrand: true,
   });
   const [form, setForm] = useState({ email: '', password: '', confirmPassword: '', restaurantName: '', phone: '' });
   const [showPassword, setShowPassword] = useState(false);
@@ -32,6 +33,10 @@ const Register = () => {
     if (loading) return;
     if (!acceptTerms || !acceptPrivacy) {
       setError('Accept the Terms & Conditions and Privacy Policy to create your account.');
+      return;
+    }
+    if (!/^(?=.*[A-Za-z])(?=.*[0-9]).{8,72}$/.test(form.password)) {
+      setError('Use 8 to 72 characters with at least one letter and one number.');
       return;
     }
     if (form.password !== form.confirmPassword) {
@@ -94,7 +99,7 @@ const Register = () => {
             <label htmlFor="register-password">Password</label>
             <div className="auth-input-wrap">
               <LockKeyhole size={18} aria-hidden="true" />
-              <input id="register-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} value={form.password} onChange={set('password')} required />
+              <input id="register-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={72} value={form.password} onChange={set('password')} required />
               <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -104,7 +109,7 @@ const Register = () => {
             <label htmlFor="register-confirm-password">Confirm password</label>
             <div className="auth-input-wrap">
               <LockKeyhole size={18} aria-hidden="true" />
-              <input id="register-confirm-password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} value={form.confirmPassword} onChange={set('confirmPassword')} required />
+              <input id="register-confirm-password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={72} value={form.confirmPassword} onChange={set('confirmPassword')} required />
               <button type="button" className="auth-password-toggle" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? 'Hide password confirmation' : 'Show password confirmation'} aria-pressed={showConfirmPassword}>
                 {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>

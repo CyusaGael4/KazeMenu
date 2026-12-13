@@ -16,6 +16,10 @@ const allowedFields = [
   'onboardingStep',
 ];
 
+// Only an owner may change fields that affect billing, visibility or the
+// onboarding state of the account.
+const ownerOnlyFields = ['isActive', 'onboardingStep'];
+
 const getMe = async (req, res, next) => {
   try {
     const restaurant = await Restaurant.findById(req.restaurantId);
@@ -36,6 +40,14 @@ const updateMe = async (req, res, next) => {
       }
     }
     updates.currency = 'RWF';
+
+    if (req.userRole !== 'owner') {
+      const restricted = ownerOnlyFields.filter((field) => Object.prototype.hasOwnProperty.call(updates, field));
+      if (restricted.length > 0) {
+        throw new ApiError(403, 'Only the restaurant owner can change these settings');
+      }
+    }
+
     if (req.body.isActive === true) {
       if (req.body.acceptTerms !== true || req.body.acceptPrivacy !== true) {
         throw new ApiError(400, 'Accept the Terms & Conditions and Privacy Policy before activating ordering');
@@ -44,7 +56,6 @@ const updateMe = async (req, res, next) => {
       updates.termsAcceptedAt = acceptedAt;
       updates.privacyAcceptedAt = acceptedAt;
     }
-    // handle slug regeneration if name changed? keep simple; slug immutable here
     const restaurant = await Restaurant.findByIdAndUpdate(req.restaurantId, updates, {
       new: true,
       runValidators: true,

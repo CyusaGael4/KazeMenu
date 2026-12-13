@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 const SITE_NAME = 'KazeMenu';
-const DEFAULT_TITLE = 'KazeMenu | Digital menus and dine-in ordering for restaurants';
+const DEFAULT_TITLE = 'KazeMenu — Digital menus and dine-in ordering for restaurants';
 const DEFAULT_DESCRIPTION = 'KazeMenu gives restaurants a digital menu, one QR code per table and a live dine-in order queue. Guests browse and order from their phone while your team manages everything in one place.';
 const DEFAULT_IMAGE = '/og-image.png';
 
@@ -24,9 +24,11 @@ function absoluteUrl(value) {
   }
 }
 
-export default function usePageMeta({ title, description, image, type = 'website', noIndex = false } = {}) {
+export default function usePageMeta({ title, description, image, type = 'website', noIndex = false, invertTitleForBrand = false } = {}) {
   useEffect(() => {
-    const pageTitle = title ? `${title} | ${SITE_NAME}` : DEFAULT_TITLE;
+    const pageTitle = title
+      ? (invertTitleForBrand ? `${SITE_NAME} | ${title}` : `${title} | ${SITE_NAME}`)
+      : DEFAULT_TITLE;
     const pageDescription = description || DEFAULT_DESCRIPTION;
     const pageImage = absoluteUrl(image);
 
@@ -43,9 +45,9 @@ export default function usePageMeta({ title, description, image, type = 'website
     setMeta('property', 'og:title', pageTitle);
     setMeta('property', 'og:description', pageDescription);
     setMeta('property', 'og:image', pageImage);
-    setMeta('property', 'og:image:alt', `${SITE_NAME} | digital menus and dine-in ordering`);
+    setMeta('property', 'og:image:alt', `${SITE_NAME} — digital menus and dine-in ordering`);
     setMeta('property', 'og:url', window.location.href);
 
     setMeta('name', 'robots', noIndex ? 'noindex, nofollow' : 'index, follow');
-  }, [title, description, image, type, noIndex]);
+  }, [title, description, image, type, noIndex, invertTitleForBrand]);
 }

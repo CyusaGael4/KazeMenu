@@ -12,16 +12,20 @@ router.get('/:slug/menu', getMenu);
 router.get('/:slug/categories', getCategories);
 router.post('/:slug/orders', publicOrderLimiter, createPublicOrder);
 router.get('/:slug/items/:itemId', getItem);
-// Table lookup by QR token - uses resolveTenant to get restaurantId from auth cookie,
-// but also accepts unauthenticated requests by looking up the token globally
+// Table lookup by QR token - the token is the only secret a guest has.
 router.get('/:slug/tables/:qrToken', getTableByQrToken);
 // Track order by tracking token - unauthenticated public endpoint
 router.get('/:slug/orders/track/:trackingToken', async (req, res, next) => {
   try {
     const { trackingToken } = req.params;
+    if (typeof trackingToken !== 'string' || trackingToken.length > 128) {
+      throw new ApiError(404, 'Order not found or tracking token invalid');
+    }
     const restaurant = await Restaurant.findOne({ slug: req.params.slug, isActive: true });
     if (!restaurant) throw new ApiError(404, 'Restaurant not found');
-    const order = await Order.findOne({ trackingToken, restaurantId: restaurant._id }).populate('tableId', 'tableNumber');
+    const order = await Order.findOne({ trackingToken, restaurantId: restaurant._id })
+      .select('orderReference items subtotal total specialInstructions status statusHistory cancellationReason tableId createdAt')
+      .populate('tableId', 'tableNumber');
     if (!order) throw new ApiError(404, 'Order not found or tracking token invalid');
     res.json({ success: true, data: order });
   } catch (e) {

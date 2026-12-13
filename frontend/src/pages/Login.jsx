@@ -26,6 +26,7 @@ const Login = () => {
     title: 'Log in',
     description: 'Sign in to your KazeMenu restaurant portal to manage orders, menus, tables and QR codes.',
     noIndex: true,
+    invertTitleForBrand: true,
   });
 
   const [email, setEmail] = useState('');

@@ -1,6 +1,8 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
+const ApiError = require('../utils/ApiError');
 
 const isProduction = process.env.NODE_ENV === 'production';
 const uploadDir = isProduction
@@ -23,19 +25,44 @@ try {
   }
 }
 
+/**
+ * The stored extension comes from the declared MIME type, never from the
+ * client-supplied filename. A request cannot land an .html or .svg file in a
+ * statically served folder, which removes the stored XSS path.
+ */
+const ALLOWED_TYPES = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+};
+
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
+  destination: (req, file, cb) => {
+    try {
+      fs.mkdirSync(uploadDir, { recursive: true });
+      cb(null, uploadDir);
+    } catch (err) {
+      cb(err);
+    }
+  },
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+    const ext = ALLOWED_TYPES[file.mimetype];
+    cb(null, `${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`);
   },
 });
 
 const fileFilter = (req, file, cb) => {
-  if (file.mimetype.startsWith('image/')) cb(null, true);
-  else cb(new Error('Only image files are allowed'));
+  if (ALLOWED_TYPES[file.mimetype] && path.extname(file.originalname).toLowerCase() !== '.svg') {
+    return cb(null, true);
+  }
+  cb(new ApiError(400, 'Only JPEG, PNG, WebP or GIF images are allowed'));
 };
 
-const upload = multer({ storage, fileFilter, limits: { fileSize: 3 * 1024 * 1024 } });
+const upload = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: 3 * 1024 * 1024, files: 1, fields: 10, parts: 15 },
+});
 
 module.exports = upload;

@@ -1,6 +1,16 @@
 const ApiError = require('../utils/ApiError');
 const DiningTable = require('../models/DiningTable');
 
+const EDITABLE_FIELDS = ['tableName', 'tableNumber', 'isActive'];
+
+const pickEditable = (body = {}) => {
+  const updates = {};
+  for (const field of EDITABLE_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(body, field)) updates[field] = body[field];
+  }
+  return updates;
+};
+
 const list = async (req, res, next) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
@@ -32,8 +42,15 @@ const list = async (req, res, next) => {
 const create = async (req, res, next) => {
   try {
     const { tableName, tableNumber, isActive } = req.body;
-    if (!tableName || !tableNumber) throw new ApiError(400, 'tableName and tableNumber are required');
-    const table = await DiningTable.create({ restaurantId: req.restaurantId, tableName, tableNumber, isActive: isActive !== false });
+    if (typeof tableName !== 'string' || typeof tableNumber !== 'string' || !tableName.trim() || !tableNumber.trim()) {
+      throw new ApiError(400, 'tableName and tableNumber are required');
+    }
+    const table = await DiningTable.create({
+      restaurantId: req.restaurantId,
+      tableName,
+      tableNumber,
+      isActive: isActive !== false,
+    });
     res.status(201).json({ success: true, data: table });
   } catch (e) {
     if (e.code === 11000) return next(new ApiError(409, 'Table number already exists'));
@@ -43,7 +60,13 @@ const create = async (req, res, next) => {
 
 const update = async (req, res, next) => {
   try {
-    const table = await DiningTable.findOneAndUpdate({ _id: req.params.tableId, restaurantId: req.restaurantId }, req.body, { new: true, runValidators: true });
+    const updates = pickEditable(req.body);
+    if (Object.keys(updates).length === 0) throw new ApiError(400, 'No valid fields to update');
+    const table = await DiningTable.findOneAndUpdate(
+      { _id: req.params.tableId, restaurantId: req.restaurantId },
+      updates,
+      { new: true, runValidators: true }
+    );
     if (!table) throw new ApiError(404, 'Table not found');
     res.json({ success: true, data: table });
   } catch (e) {
@@ -62,7 +85,12 @@ const remove = async (req, res, next) => {
 
 const status = async (req, res, next) => {
   try {
-    const table = await DiningTable.findOneAndUpdate({ _id: req.params.tableId, restaurantId: req.restaurantId }, { isActive: req.body.isActive }, { new: true });
+    if (typeof req.body.isActive !== 'boolean') throw new ApiError(400, 'isActive must be true or false');
+    const table = await DiningTable.findOneAndUpdate(
+      { _id: req.params.tableId, restaurantId: req.restaurantId },
+      { isActive: req.body.isActive },
+      { new: true, runValidators: true }
+    );
     if (!table) throw new ApiError(404, 'Table not found');
     res.json({ success: true, data: table });
   } catch (e) { next(e); }

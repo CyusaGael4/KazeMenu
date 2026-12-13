@@ -1,9 +1,8 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import usePageMeta from '../hooks/usePageMeta';
 
 function LegalPage({ title, description, updatedAt, children }) {
-  const { state } = useLocation();
-  usePageMeta({ title, description });
+  usePageMeta({ title, description, invertTitleForBrand: false });
 
   return (
     <article className="mx-auto max-w-4xl px-4 py-12 sm:px-6 md:py-16 lg:px-8">
@@ -20,6 +19,7 @@ export function TermsPage() {
       title="Terms & Conditions"
       description="The rules for using KazeMenu, including restaurant accounts, content, order responsibilities and acceptable use."
       updatedAt="November 7, 2026"
+      invertTitleForBrand={false}
     >
       <p>These Terms & Conditions describe the basic rules for using KazeMenu. By creating an account or using the restaurant tools, you agree to these terms.</p>
       <h2>Using KazeMenu</h2>
@@ -45,6 +45,7 @@ export function PrivacyPage() {
       title="Privacy Policy"
       description="How KazeMenu uses restaurant account, menu, table and order information to provide its menu and dine-in ordering features."
       updatedAt="November 7, 2026"
+      invertTitleForBrand={false}
     >
       <p>This policy explains how KazeMenu uses information needed to provide restaurant management and guest ordering features.</p>
       <h2>Information used</h2>

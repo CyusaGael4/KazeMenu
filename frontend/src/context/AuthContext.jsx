@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import api from '../services/api';
 
 const AuthContext = createContext(null);
@@ -17,6 +17,21 @@ const readAuthCache = () => {
   }
 };
 
+const saveAuthCache = (nextUser, nextMemberships) => {
+  try {
+    if (nextUser) {
+      sessionStorage.setItem(AUTH_CACHE_KEY, JSON.stringify({
+        user: nextUser,
+        memberships: nextMemberships,
+      }));
+    } else {
+      sessionStorage.removeItem(AUTH_CACHE_KEY);
+    }
+  } catch {
+    // The server session remains authoritative when browser storage is unavailable.
+  }
+};
+
 export const AuthProvider = ({ children }) => {
   const [cachedAuth] = useState(readAuthCache);
   const [user, setUser] = useState(cachedAuth?.user || null);
@@ -24,22 +39,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(!cachedAuth);
   const authRequestId = useRef(0);
 
-  const saveAuthCache = (nextUser, nextMemberships) => {
-    try {
-      if (nextUser) {
-        sessionStorage.setItem(AUTH_CACHE_KEY, JSON.stringify({
-          user: nextUser,
-          memberships: nextMemberships,
-        }));
-      } else {
-        sessionStorage.removeItem(AUTH_CACHE_KEY);
-      }
-    } catch {
-      // The server session remains authoritative when browser storage is unavailable.
-    }
-  };
-
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     const requestId = ++authRequestId.current;
     try {
       const { data } = await api.get('/api/auth/me');
@@ -61,11 +61,11 @@ export const AuthProvider = ({ children }) => {
     } finally {
       if (requestId === authRequestId.current) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     refresh();
-  }, []);
+  }, [refresh]);
 
   const login = async (email, password) => {
     const { data } = await api.post('/api/auth/login', { email, password });

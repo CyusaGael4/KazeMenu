@@ -1,24 +1,41 @@
 const crypto = require('crypto');
 const ApiError = require('../utils/ApiError');
+const { escapeRegex } = require('../utils/escapeRegex');
 const Restaurant = require('../models/Restaurant');
 const MenuItem = require('../models/MenuItem');
 const Category = require('../models/Category');
 const DiningTable = require('../models/DiningTable');
 const Order = require('../models/Order');
 
+const PUBLIC_RESTAURANT_FIELDS = [
+  'name',
+  'slug',
+  'description',
+  'logo',
+  'coverImage',
+  'restaurantType',
+  'location',
+  'phone',
+  'openingHours',
+  'accentColor',
+  'currency',
+  'isActive',
+].join(' ');
+
+const PUBLIC_TABLE_FIELDS = 'tableName tableNumber qrToken isActive';
+
 const getBySlug = async (req, res, next) => {
   try {
-    const restaurant = await Restaurant.findOne({ slug: req.params.slug });
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug, isActive: true })
+      .select(PUBLIC_RESTAURANT_FIELDS);
     if (!restaurant) throw new ApiError(404, 'Restaurant not found');
-    if (!restaurant.isActive) throw new ApiError(404, 'Restaurant not found');
-    restaurant.currency = 'RWF';
     res.json({ success: true, data: restaurant });
   } catch (e) { next(e); }
 };
 
 const getMenu = async (req, res, next) => {
   try {
-    const restaurant = await Restaurant.findOne({ slug: req.params.slug });
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug, isActive: true });
     if (!restaurant) throw new ApiError(404, 'Restaurant not found');
 
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
@@ -28,7 +45,9 @@ const getMenu = async (req, res, next) => {
     const filter = { restaurantId: restaurant._id };
     if (req.query.categoryId) filter.categoryId = req.query.categoryId;
     if (req.query.isAvailable !== undefined) filter.isAvailable = req.query.isAvailable === 'true';
-    if (req.query.search) filter.name = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) {
+      filter.name = { $regex: escapeRegex(String(req.query.search).slice(0, 100)), $options: 'i' };
+    }
 
     const [items, total] = await Promise.all([
       MenuItem.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -167,29 +186,33 @@ const createPublicOrder = async (req, res, next) => {
 
 const getItem = async (req, res, next) => {
   try {
-    const restaurant = await Restaurant.findOne({ slug: req.params.restaurantSlug });
+    const restaurant = await Restaurant.findOne({ slug: req.params.restaurantSlug, isActive: true });
     if (!restaurant) throw new ApiError(404, 'Restaurant not found');
-    
+
     const item = await MenuItem.findOne({ _id: req.params.itemId, restaurantId: restaurant._id });
     if (!item) throw new ApiError(404, 'Menu item not found');
     if (!item.isAvailable) throw new ApiError(404, 'Menu item not available');
-    
+
     res.json({ success: true, data: item });
   } catch (e) { next(e); }
 };
 
 const getTableByQrToken = async (req, res, next) => {
   try {
-    const table = await DiningTable.findOne({ qrToken: req.params.qrToken });
+    const table = await DiningTable.findOne({ qrToken: req.params.qrToken })
+      .select(`${PUBLIC_TABLE_FIELDS} restaurantId`);
     if (!table) throw new ApiError(404, 'Table not found or inactive');
     if (!table.isActive) throw new ApiError(404, 'Table is currently inactive');
-    
-    const restaurant = await Restaurant.findById(table.restaurantId);
-    if (!restaurant || restaurant.slug !== req.params.slug) {
+
+    const restaurant = await Restaurant.findOne({ _id: table.restaurantId, slug: req.params.slug }).select('_id');
+    if (!restaurant) {
       throw new ApiError(404, 'Table not found for this restaurant');
     }
-    
-    res.json({ success: true, data: table });
+
+    const publicTable = table.toObject();
+    // The tenant id stays private.
+    delete publicTable.restaurantId;
+    res.json({ success: true, data: publicTable });
   } catch (e) { next(e); }
 };
 

@@ -22,7 +22,7 @@ export default function GuestOrderTracking() {
   useEffect(() => {
     if (!slug || !trackingToken) return undefined;
     let active = true;
-    let intervalId;
+    let intervalId = null;
     setLoading(true);
     setError('');
     orderRef.current = null;
@@ -56,7 +56,7 @@ export default function GuestOrderTracking() {
 
   if (loading) {
     return (
-      <RouteMotionSurface as="main" className="guest-tracking-page mx-auto min-h-screen max-w-2xl bg-warm px-4 py-14" role="status" aria-label="Loading order">
+      <RouteMotionSurface as="main" className="mx-auto min-h-screen max-w-2xl bg-warm px-4 py-14" role="status" aria-label="Loading order">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="mt-4 h-5 w-36" />
         <Skeleton className="mt-10 h-24 w-full" />
@@ -65,7 +65,7 @@ export default function GuestOrderTracking() {
   }
   if (error || !order) {
     return (
-      <RouteMotionSurface as="main" className="guest-tracking-page mx-auto flex min-h-screen max-w-2xl flex-col items-start justify-center bg-warm px-4 py-12">
+      <RouteMotionSurface as="main" className="mx-auto flex min-h-screen max-w-2xl flex-col items-start justify-center bg-warm px-4 py-12">
         <h1 className="text-2xl font-bold text-black">This order is no longer available</h1>
         <p role="alert" className="mt-3 text-muted">Ask a member of staff if you need an update on your order.</p>
         <Link to={`/guest-restaurant/${encodeURIComponent(slug || '')}`} className="mt-5 font-semibold text-primary">Back to the menu</Link>
@@ -91,7 +91,7 @@ export default function GuestOrderTracking() {
   };
 
   return (
-    <RouteMotionSurface as="main" className="guest-tracking-page mx-auto min-h-screen max-w-2xl bg-warm px-4 py-12">
+    <RouteMotionSurface as="main" className="mx-auto min-h-screen max-w-2xl bg-warm px-4 py-12">
             <h1 className="mt-3 text-3xl font-bold text-black">Order {order.orderReference}</h1>
       <p className="mt-3 max-w-xl leading-7 text-muted">
         Your order is with the kitchen. Keep this page open and it will update as your food is prepared and served.

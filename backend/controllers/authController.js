@@ -1,8 +1,10 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { validationResult } = require('express-validator');
 const ApiError = require('../utils/ApiError');
 const { signToken } = require('../utils/jwt');
 const { setAuthCookie, clearAuthCookie } = require('../utils/cookies');
+const { rotateCsrfToken } = require('../middleware/csrf');
 const { uniqueSlug } = require('../utils/slugify');
 const User = require('../models/User');
 const Restaurant = require('../models/Restaurant');
@@ -15,6 +17,14 @@ const handleValidation = (req) => {
   if (!errors.isEmpty()) {
     throw new ApiError(400, errors.array().map((e) => e.msg).join(', '));
   }
+};
+
+// A random hash keeps the "unknown email" path as slow as the real compare,
+// so response timing cannot be used to enumerate registered accounts.
+let dummyHash = null;
+const getDummyHash = () => {
+  if (!dummyHash) dummyHash = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
+  return dummyHash;
 };
 
 const register = async (req, res, next) => {
@@ -47,7 +57,7 @@ const register = async (req, res, next) => {
     await connectDB.getDbReady();
     await getMembershipModel().create({ userId: user._id, restaurantId: restaurant._id, role: 'owner' });
 
-    const token = signToken(user._id);
+    const token = signToken(user._id, user.tokenVersion);
     setAuthCookie(res, token);
 
     res.status(201).json({
@@ -56,6 +66,7 @@ const register = async (req, res, next) => {
       data: {
         user: { id: user._id, fullName: user.fullName, email: user.email },
         restaurant: { id: restaurant._id, name: restaurant.name, slug: restaurant.slug },
+        csrfToken: rotateCsrfToken(res),
       },
     });
   } catch (err) {
@@ -69,14 +80,17 @@ const login = async (req, res, next) => {
     const { email, password } = req.body;
 
     const user = await User.findOne({ email: email.toLowerCase() }).select('+passwordHash');
-    if (!user) throw new ApiError(401, 'Invalid credentials');
+    if (!user) {
+      await bcrypt.compare(password, getDummyHash());
+      throw new ApiError(401, 'Invalid credentials');
+    }
 
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) throw new ApiError(401, 'Invalid credentials');
 
     await connectDB.getDbReady();
     const memberships = await getMembershipModel().find({ userId: user._id });
-    const token = signToken(user._id);
+    const token = signToken(user._id, user.tokenVersion);
     setAuthCookie(res, token);
 
     res.status(200).json({
@@ -85,6 +99,7 @@ const login = async (req, res, next) => {
       data: {
         user: { id: user._id, fullName: user.fullName, email: user.email },
         memberships: memberships.map((m) => ({ restaurantId: m.restaurantId, role: m.role })),
+        csrfToken: rotateCsrfToken(res),
       },
     });
   } catch (err) {
@@ -94,8 +109,14 @@ const login = async (req, res, next) => {
 
 const logout = async (req, res, next) => {
   try {
+    // Revoke every token issued for this user, including the current one.
+    await User.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 } });
     clearAuthCookie(res);
-    res.status(200).json({ success: true, message: 'Logged out' });
+    res.status(200).json({
+      success: true,
+      message: 'Logged out',
+      data: { csrfToken: rotateCsrfToken(res) },
+    });
   } catch (err) {
     next(err);
   }

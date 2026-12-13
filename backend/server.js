@@ -5,41 +5,46 @@ const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
-const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 const { Server } = require('socket.io');
 
-const { connectDB } = require('./config/db');
-const { verifyToken } = require('./utils/jwt');
+const { connectDB, getDbReady } = require('./config/db');
+const { verifyToken, assertAuthConfig } = require('./utils/jwt');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
-const { apiLimiter, authLimiter, publicOrderLimiter, uploadLimiter } = require('./middleware/rateLimiter');
+const { apiLimiter, publicReadLimiter, uploadLimiter } = require('./middleware/rateLimiter');
 const { requestTimeout } = require('./middleware/timeout');
 const { cacheMiddleware } = require('./middleware/cache');
 const { sanitizeInput } = require('./middleware/sanitize');
+const { csrfProtection } = require('./middleware/csrf');
 
-// 1. Import the express module first
-// 2. Then initialize the application instance
 const app = express();
+app.disable('x-powered-by');
 
-// 3. Set up the proxy trust wrapper immediately after initialization
-app.set('trust proxy', 1);
-
-// 4. Bind the application instance to your server constructs
 const server = http.createServer(app);
+
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+// Behind a reverse proxy the client IP must come from X-Forwarded-For for rate
+// limiting to work. Only enable this when the proxy is trusted.
+if (process.env.TRUST_PROXY) {
+  const hops = Number(process.env.TRUST_PROXY);
+  app.set('trust proxy', Number.isFinite(hops) && hops > 0 ? hops : 1);
+} else if (process.env.VERCEL) {
+  app.set('trust proxy', 1);
+}
+
 const io = new Server(server, {
   cors: {
     origin: (origin, cb) => {
-      const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
-        .split(',')
-        .map((o) => o.trim())
-        .filter(Boolean);
       if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
       cb(new Error('Not allowed by CORS'));
     },
     credentials: true,
   },
 });
-
 
 const getMembershipModel = () => require('./models/Membership');
 
@@ -57,9 +62,13 @@ io.use(async (socket, next) => {
       return next(new Error('Invalid restaurant'));
     }
 
-    await connectDB.getConnectionUri()
-      ? connectDB.getDbReady()
-      : connectDB.connectDB();
+    await getDbReady();
+
+    // Honour server-side session revocation for sockets too.
+    const user = await require('./models/User').findById(payload.sub).select('tokenVersion');
+    if (!user || (user.tokenVersion || 0) !== (Number(payload.tv) || 0)) {
+      return next(new Error('Session expired'));
+    }
 
     const membership = await getMembershipModel().findOne({
       userId: payload.sub,
@@ -74,24 +83,31 @@ io.use(async (socket, next) => {
   }
 });
 
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
-
-// Security headers via Helmet
-app.use(helmet());
+// Security headers via Helmet. Images are served to the separate frontend
+// origin, so the resource policy must allow cross-origin reads.
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+}));
 app.use(helmet.contentSecurityPolicy({
   directives: {
     defaultSrc: ["'self'"],
+    baseUri: ["'self'"],
+    objectSrc: ["'none'"],
+    frameAncestors: ["'none'"],
+    formAction: ["'self'"],
+    scriptSrc: ["'self'"],
     styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     fontSrc: ["'self'", 'https://fonts.gstatic.com'],
     imgSrc: ["'self'", 'data:', 'https:'],
-    scriptSrc: ["'self'"],
-    connectSrc: ["'self'", process.env.VITE_API_URL || 'http://localhost:5000'],
+    connectSrc: ["'self'", ...allowedOrigins],
+    upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
   },
 }));
-app.use(helmet.referrerPolicy({ policy: 'strict-origin-when-cross-origin' }));
+// HSTS is emitted by helmet only over HTTPS; keep it explicit for production.
+if (process.env.NODE_ENV === 'production') {
+  app.use(helmet.hsts({ maxAge: 15552000, includeSubDomains: true }));
+}
 
 app.use(
   cors({
@@ -101,38 +117,31 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-restaurant-id', 'x-tracking-token'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-restaurant-id', 'x-tracking-token', 'x-csrf-token'],
   })
 );
 
 app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(cookieParser());
 
 // Request timeout middleware - 30 seconds default
-app.use(requestTimeout(30000));
+app.use(requestTimeout(Number(process.env.REQUEST_TIMEOUT_MS) || 30000));
 
-// Input sanitization for XSS protection
+// Input hardening (prototype pollution, Mongo operator injection, control chars)
 app.use(sanitizeInput);
 
-// Cache middleware for GET requests (60 second TTL)
-app.use(cacheMiddleware(60));
+// CSRF protection for cookie-authenticated state changes.
+app.use(csrfProtection);
 
-// Basic CSRF mitigation: validate Origin on unsafe methods
-app.use('/api', (req, res, next) => {
-  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    const origin = req.headers.origin;
-    if (origin && !allowedOrigins.includes(origin)) {
-      return res.status(403).json({ success: false, message: 'Invalid origin' });
-    }
-  }
-  next();
-});
+// Cache only anonymous GET requests (60 second TTL)
+app.use(cacheMiddleware(Number(process.env.CACHE_TTL_SECONDS) || 60));
 
-// Rate limiting - apply different limits based on route
-app.use('/api/auth', authLimiter);              // Stricter for auth
+// Rate limiting - apply different limits based on route. The login and
+// register routes add the stricter auth limiter themselves, so the CSRF token
+// endpoint is not throttled by it.
 app.use('/api/uploads', uploadLimiter);         // Stricter for uploads
-app.use('/api/public/restaurants', publicOrderLimiter); // Stricter for public orders
+app.use('/api/public/restaurants', publicReadLimiter); // Reads; orders add their own stricter limit
 app.use('/api', apiLimiter);                    // General API limit
 
 app.get('/', (req, res) => {
@@ -144,7 +153,7 @@ app.get('/', (req, res) => {
 
 app.get('/api/health', async (req, res) => {
   try {
-    await connectDB.getDbReady();
+    await getDbReady();
     res.status(200).json({
       success: true,
       message: 'KazeMenu API healthy',
@@ -169,12 +178,31 @@ app.use('/api/menu/categories', require('./routes/categoryRoutes'));
 app.use('/api/menu/items', require('./routes/menuItemRoutes'));
 app.use('/api/tables', require('./routes/tableRoutes'));
 app.use('/api/orders', require('./routes/orderRoutes'));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Uploaded images are untrusted content: never sniff the type, never run it
+// as a document, and never list the directory.
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  index: false,
+  dotfiles: 'deny',
+  maxAge: '7d',
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  },
+}));
 
 app.use(notFound);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
+
+try {
+  assertAuthConfig();
+} catch (err) {
+  console.error(`Refusing to start: ${err.message}`);
+  process.exit(1);
+}
 
 // Start the HTTP listener immediately so the serverless function does not
 // block on MongoDB startup. Real connections are opened lazily by the
